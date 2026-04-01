@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <title>UEE Scanner Link v4.7</title>
+        <script src="https://cdn.tailwindcss.com"></script>
+        <style>
+            body {
+                background-color: #05080a;
+                color: #00f2ff;
+                font-family: "Courier New", monospace;
+            }
+            .hud-frame {
+                border: 2px solid #00f2ff;
+                box-shadow: inset 0 0 10px rgba(0, 242, 255, 0.2);
+            }
+            input::-webkit-outer-spin-button,
+            input::-webkit-inner-spin-button {
+                -webkit-appearance: none;
+                margin: 0;
+            }
+            input[type="number"] {
+                -moz-appearance: textfield;
+            }
+            .suggestion-box {
+                border-left: 2px dashed #444;
+            }
+        </style>
+    </head>
+    <body class="p-6">
+        <div class="max-w-md mx-auto">
+            <header class="mb-6 border-b border-cyan-900 pb-2">
+                <h1
+                    class="text-xl font-bold tracking-widest text-white uppercase italic"
+                >
+                    Signal Analysis Mod
+                </h1>
+                <p class="text-[10px] opacity-60 uppercase">
+                    Hardware Link: Optimized v4.7
+                </p>
+            </header>
+
+            <div class="mb-8">
+                <label
+                    class="block text-xs mb-2 opacity-80 uppercase tracking-widest"
+                    >Scanner Signature</label
+                >
+                <div class="flex gap-2">
+                    <div class="hud-frame flex-grow p-3 bg-black/60">
+                        <input
+                            type="number"
+                            id="sigInput"
+                            autofocus
+                            autocomplete="off"
+                            min="0"
+                            placeholder="0000"
+                            class="w-full bg-transparent text-4xl font-black text-cyan-400 outline-none border-none"
+                        />
+                    </div>
+                    <button
+                        onclick="clearInput()"
+                        class="hud-frame px-4 bg-cyan-950/40 hover:bg-red-900/40 hover:border-red-500 hover:text-red-500 transition-all text-xs font-bold uppercase tracking-tighter"
+                    >
+                        Clear
+                    </button>
+                </div>
+            </div>
+
+            <div id="resultArea" class="space-y-4"></div>
+        </div>
+
+        <script>
+            const MAX_NODE_COUNT = 20;
+
+            const minerals = {
+                "Salvage (in space)": 2000,
+                "Hand Minables (on surface)": 3000,
+                Quantaninium: 3170,
+                Stileron: 3185,
+                Savrilium: 3200,
+                Ouratite: 3370,
+                Riccite: 3385,
+                Lindinium: 3400,
+                Beryl: 3540,
+                Taranite: 3555,
+                Borase: 3570,
+                Gold: 3585,
+                Bexalite: 3600,
+                Laranite: 3825,
+                Aslarite: 3840,
+                Titanium: 3855,
+                Tungsten: 3870,
+                Agricium: 3885,
+                Torite: 3900,
+                Hephestanite: 4180,
+                Tin: 4195,
+                Quartz: 4210,
+                Corundum: 4225,
+                Copper: 4240,
+                Silicon: 4255,
+                Iron: 4270,
+                Aluminium: 4285,
+                Ice: 4300,
+            };
+
+            function clearInput() {
+                const input = document.getElementById("sigInput");
+                input.value = "";
+                input.focus();
+                analyze();
+            }
+
+            function createResultCard(name, count, baseSig, type, inputVal) {
+                const isExact = type === "exact";
+                const matchedVal = baseSig * count;
+                const delta =
+                    inputVal !== undefined ? inputVal - matchedVal : 0;
+                const deltaStr = delta > 0 ? `+${delta}` : `${delta}`;
+                return `
+                <div class="${isExact ? "border-l-4 border-white bg-cyan-950/30" : "suggestion-box bg-gray-900/20 opacity-70"} p-4 flex justify-between items-center">
+                    <div>
+                        <div class="text-xs ${isExact ? "text-white" : "text-gray-500"} uppercase tracking-widest mb-1">
+                            ${isExact ? "CONFIRMED SIGNAL" : "PROXIMITY ALERT (" + type.toUpperCase() + ")"}
+                        </div>
+                        <div class="text-2xl font-black ${isExact ? "text-white" : "text-gray-400"} uppercase leading-tight">${name}</div>
+                        <div class="text-sm mt-1 font-bold ${isExact ? "text-cyan-300 opacity-90" : "text-gray-500"}">
+                            ${isExact ? "" : `<span class="text-yellow-600 font-bold">${matchedVal}</span> <span class="font-normal opacity-60 text-xs">(input was <span class="text-yellow-500">${deltaStr}</span>)</span><br/>`}
+                            Total: ${matchedVal} <span class="font-normal opacity-60">(${baseSig}/ea)</span>
+                        </div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-4xl font-black ${isExact ? "text-cyan-400" : "text-gray-500"}">${count}</div>
+                        <div class="text-[10px] uppercase opacity-50 tracking-tighter">Node Count</div>
+                    </div>
+                </div>
+            `;
+            }
+
+            function showIdleState() {
+                document.getElementById("resultArea").innerHTML = `
+                    <div class="p-4 border border-dashed border-cyan-900/40 text-center">
+                        <p class="text-cyan-900 text-xs tracking-widest uppercase">Awaiting Signal Input</p>
+                    </div>
+                `;
+            }
+
+            function analyze() {
+                const raw = document.getElementById("sigInput").value;
+                const resultArea = document.getElementById("resultArea");
+                resultArea.innerHTML = "";
+
+                if (!raw || raw.trim() === "") {
+                    showIdleState();
+                    return;
+                }
+
+                const inputVal = parseInt(raw, 10);
+
+                if (isNaN(inputVal) || inputVal <= 0) {
+                    showIdleState();
+                    return;
+                }
+
+                let exactMatches = [];
+                let lowerMatch = null;
+                let upperMatch = null;
+
+                for (const [name, baseSig] of Object.entries(minerals)) {
+                    if (inputVal % baseSig === 0) {
+                        const count = inputVal / baseSig;
+                        if (count <= MAX_NODE_COUNT) {
+                            exactMatches.push({ name, count, baseSig });
+                        }
+                    } else {
+                        const countBelow = Math.floor(inputVal / baseSig);
+                        const countAbove = Math.ceil(inputVal / baseSig);
+
+                        const valBelow = countBelow * baseSig;
+                        const valAbove = countAbove * baseSig;
+
+                        if (
+                            countBelow > 0 &&
+                            countBelow <= MAX_NODE_COUNT &&
+                            (!lowerMatch ||
+                                valBelow >
+                                    lowerMatch.baseSig * lowerMatch.count)
+                        ) {
+                            lowerMatch = { name, count: countBelow, baseSig };
+                        }
+                        if (
+                            countAbove <= MAX_NODE_COUNT &&
+                            (!upperMatch ||
+                                valAbove <
+                                    upperMatch.baseSig * upperMatch.count)
+                        ) {
+                            upperMatch = { name, count: countAbove, baseSig };
+                        }
+                    }
+                }
+
+                if (exactMatches.length > 0) {
+                    exactMatches.forEach((m) => {
+                        resultArea.innerHTML += createResultCard(
+                            m.name,
+                            m.count,
+                            m.baseSig,
+                            "exact",
+                            inputVal,
+                        );
+                    });
+                } else {
+                    resultArea.innerHTML = `
+                    <div class="p-2 border border-dashed border-red-900/50 text-center mb-2">
+                        <p class="text-red-500 text-xs tracking-widest uppercase">No exact pattern detected</p>
+                    </div>
+                `;
+
+                    if (lowerMatch) {
+                        resultArea.innerHTML += createResultCard(
+                            lowerMatch.name,
+                            lowerMatch.count,
+                            lowerMatch.baseSig,
+                            "below",
+                            inputVal,
+                        );
+                    }
+                    if (upperMatch) {
+                        resultArea.innerHTML += createResultCard(
+                            upperMatch.name,
+                            upperMatch.count,
+                            upperMatch.baseSig,
+                            "above",
+                            inputVal,
+                        );
+                    }
+                }
+            }
+
+            document
+                .getElementById("sigInput")
+                .addEventListener("keydown", (e) => {
+                    if (
+                        e.key === "-" ||
+                        e.key === "." ||
+                        e.key === "e" ||
+                        e.key === "E" ||
+                        e.key === "+"
+                    ) {
+                        e.preventDefault();
+                    }
+                    if (e.key === "Escape") {
+                        clearInput();
+                    }
+                });
+
+            document
+                .getElementById("sigInput")
+                .addEventListener("input", analyze);
+
+            showIdleState();
+        </script>
+    </body>
+</html>
